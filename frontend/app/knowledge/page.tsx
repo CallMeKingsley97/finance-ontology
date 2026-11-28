@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { BookOpen, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import ErrorAlert from "@/components/ErrorAlert";
@@ -10,7 +10,9 @@ import KnowledgeSourcePanel from "@/components/knowledge/KnowledgeSourcePanel";
 import KnowledgeSummaryCards from "@/components/knowledge/KnowledgeSummaryCards";
 import KnowledgeTable from "@/components/knowledge/KnowledgeTable";
 import LoadingState from "@/components/LoadingState";
+import PageHeader from "@/components/PageHeader";
 import SectionCard from "@/components/SectionCard";
+import { useToast } from "@/components/ToastProvider";
 import {
   ApiError,
   errorMessage,
@@ -33,6 +35,7 @@ const PAGE_SIZE = 20;
 
 export default function KnowledgePage() {
   const [role] = useDemoRole();
+  const { toast } = useToast();
   const isAdmin = role === "admin";
 
   const [summary, setSummary] = useState<KnowledgeSummary | null>(null);
@@ -155,15 +158,18 @@ export default function KnowledgePage() {
     try {
       const result = await reloadKnowledge();
       const removed = result.removed ?? 0;
-      setReloadNotice(
+      const msg =
         `知识包 ${result.pack_version} 已重载：${result.entries} 条知识、${result.sources} 个来源` +
-          (removed > 0 ? `，回收 ${removed} 条已删除条目` : "") +
-          `，耗时 ${result.duration_ms} ms。`,
-      );
+        (removed > 0 ? `，回收 ${removed} 条已删除条目` : "") +
+        `，耗时 ${result.duration_ms} ms。`;
+      setReloadNotice(msg);
+      toast({ title: "知识包已重载", description: msg, tone: "success" });
       await Promise.all([loadSummary(true), loadList(true), loadSources()]);
       if (detail) await loadDetail(detail.entry_id);
     } catch (err) {
-      setReloadError(errorMessage(err));
+      const msg = errorMessage(err);
+      setReloadError(msg);
+      toast({ title: "知识包重载失败", description: msg, tone: "error" });
       if (err instanceof ApiError) {
         const details = err.details as { violations?: KnowledgeViolation[] } | undefined;
         if (Array.isArray(details?.violations)) {
@@ -178,28 +184,25 @@ export default function KnowledgePage() {
   const unavailable = summary !== null && summary.available === false;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">行业知识库</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            浏览准则、开源项目与行业实践沉淀的知识条目，追溯每条依据的来源、许可与关联指标。
-          </p>
-        </div>
-        {role === "admin" ? (
-          <div className="no-print flex flex-wrap items-center gap-2">
+    <div className="space-y-6">
+      <PageHeader
+        icon={BookOpen}
+        title="行业知识库"
+        description="浏览会计准则、开源财务项目与企业实践沉淀的知识条目，追溯每条依据的来源、许可与关联指标。"
+        actions={
+          role === "admin" ? (
             <button
               type="button"
               onClick={() => void handleReload()}
               disabled={reloading}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw size={13} className={reloading ? "animate-spin" : ""} aria-hidden />
               {reloading ? "重载中…" : "重载知识包"}
             </button>
-          </div>
-        ) : null}
-      </div>
+          ) : null
+        }
+      />
 
       {summaryError ? (
         <ErrorAlert message={summaryError} onRetry={() => void loadSummary()} />
@@ -211,14 +214,14 @@ export default function KnowledgePage() {
       ) : null}
 
       {unavailable ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-700">
-          <div className="font-medium">知识库未加载，系统已回退到内置常量。</div>
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+          <div className="font-semibold">知识库未加载，系统已回退到内置常量。</div>
           <p className="mt-1 leading-relaxed">
             指标依据、勾稽规则与行业术语当前使用内置兜底数据；
             {isAdmin ? "可点击右上角「重载知识包」重新加载。" : "请联系 admin 重载知识包。"}
           </p>
           {summary?.last_error ? (
-            <p className="mt-1 break-words text-amber-600">最近错误：{summary.last_error}</p>
+            <p className="mt-1 break-words text-amber-700">最近错误：{summary.last_error}</p>
           ) : null}
         </div>
       ) : null}
@@ -226,7 +229,7 @@ export default function KnowledgePage() {
       {reloadNotice ? (
         <div
           aria-live="polite"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-700"
         >
           {reloadNotice}
         </div>
@@ -235,9 +238,9 @@ export default function KnowledgePage() {
         <div className="space-y-2">
           <ErrorAlert message={reloadError} />
           {reloadViolations.length > 0 ? (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-              <div className="font-medium">知识包校验未通过（前 {reloadViolations.length} 条）</div>
-              <ul className="mt-1 list-disc space-y-1 pl-5">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-700">
+              <div className="font-semibold">知识包校验未通过（前 {reloadViolations.length} 条）</div>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5">
                 {reloadViolations.map((violation, index) => (
                   <li key={`${violation.file}-${violation.entry_id}-${violation.field}-${index}`}>
                     <span className="font-mono">{violation.file || "—"}</span>
@@ -266,17 +269,15 @@ export default function KnowledgePage() {
         onSearch={applyFilters}
       />
 
-      {listError ? (
-        <ErrorAlert message={listError} onRetry={() => void loadList()} />
-      ) : null}
+      {listError ? <ErrorAlert message={listError} onRetry={() => void loadList()} /> : null}
 
       <div
         className={[
-          "grid gap-4",
-          detail ? "lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]" : "grid-cols-1",
+          "grid gap-5",
+          detail ? "lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" : "grid-cols-1",
         ].join(" ")}
       >
-        <SectionCard title="知识清单" description="点击条目查看陈述、依据、来源与关联对象。">
+        <SectionCard title="知识条目清单" description="点击条目查看陈述、依据、来源与关联对象。">
           {listLoading && !list ? (
             <LoadingState text="正在加载知识条目…" />
           ) : (
@@ -292,7 +293,18 @@ export default function KnowledgePage() {
         </SectionCard>
 
         {detail ? (
-          <div className="min-w-0">
+          <div className="min-w-0 space-y-3 lg:sticky lg:top-20 lg:self-start">
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
+              <span className="font-medium">正在阅读知识条目详情</span>
+              <button
+                type="button"
+                onClick={() => setDetail(null)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              >
+                <X size={13} aria-hidden />
+                收起详情
+              </button>
+            </div>
             <KnowledgeDetailPanel detail={detail} loading={detailLoading} error={detailError} />
           </div>
         ) : null}

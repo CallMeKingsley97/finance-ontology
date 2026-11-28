@@ -1,13 +1,15 @@
 "use client";
 
-import { Shield } from "lucide-react";
+import { Eye, LineChart, Lock, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import DataTable from "@/components/DataTable";
 import EmptyState from "@/components/EmptyState";
 import ErrorAlert from "@/components/ErrorAlert";
 import LoadingState from "@/components/LoadingState";
+import PageHeader from "@/components/PageHeader";
 import SectionCard from "@/components/SectionCard";
+import SensitiveBadge from "@/components/SensitiveBadge";
 import StatusBadge from "@/components/StatusBadge";
 import {
   errorMessage,
@@ -27,6 +29,27 @@ import type {
 } from "@/lib/types";
 
 const PREVIEW_ROLES: Role[] = ["admin", "analyst", "viewer"];
+
+const ROLE_META: Record<
+  Role,
+  { accent: string; badge: string; icon: typeof ShieldCheck }
+> = {
+  admin: {
+    accent: "border-slate-900/20 bg-slate-900 text-white",
+    badge: "border-slate-200 bg-slate-100 text-slate-800",
+    icon: ShieldCheck,
+  },
+  analyst: {
+    accent: "border-blue-200 bg-blue-600 text-white",
+    badge: "border-blue-200 bg-blue-50 text-blue-700",
+    icon: LineChart,
+  },
+  viewer: {
+    accent: "border-amber-200 bg-amber-600 text-white",
+    badge: "border-amber-200 bg-amber-50 text-amber-700",
+    icon: Eye,
+  },
+};
 
 function maskingText(masking: Record<string, string> | string | undefined): string {
   if (!masking) return "—";
@@ -136,77 +159,138 @@ export default function SecurityPage() {
   }, [loadPreview, role]);
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">安全与脱敏</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          X-Demo-Role 演示三角色差异：admin 原值、analyst 部分掩码、viewer 完全掩码；所有问数写入审计日志。
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        icon={Shield}
+        title="安全与脱敏中心"
+        description="基于 X-Demo-Role 演示三角色分级脱敏机制：admin 显示原值、analyst 部分掩码、viewer 完全掩码；所有问数全量留痕审计。"
+        notice={
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-xs text-amber-800">
+            <ShieldAlert size={18} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />
+            <div>
+              <div className="font-semibold text-amber-900">演示用脱敏边界声明（非生产安全控制）</div>
+              <p className="mt-1 leading-relaxed text-amber-700">
+                当前角色通过请求头 <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">X-Demo-Role</code>{" "}
+                传递，无正式登录认证；直接读取本地 SQLite 文件可绕过掩码。生产环境需接入统一认证、RBAC 与字段级访问控制。
+              </p>
+            </div>
+          </div>
+        }
+      />
 
-      <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800">
-        <Shield size={18} className="mt-0.5 shrink-0" aria-hidden />
-        <div>
-          <div className="font-semibold">演示用，不是生产安全边界</div>
-          <p className="mt-1 text-xs leading-relaxed text-amber-700">
-            角色通过请求头 X-Demo-Role 传递，没有认证与授权校验；直接访问本地 SQLite 文件可绕过掩码。生产环境需要正式认证、RBAC
-            与数据库访问控制。
-          </p>
-        </div>
-      </div>
-
-      <SectionCard title="角色矩阵" description="能力与脱敏策略概览">
+      {/* 角色能力对比卡片 */}
+      <SectionCard title="角色能力矩阵" description="各演示角色的数据权限范围与脱敏策略">
         {rolesLoading ? <LoadingState text="正在读取角色…" /> : null}
         {rolesError ? <ErrorAlert message={rolesError} onRetry={loadRoles} /> : null}
         {!rolesLoading && !rolesError && roles.length === 0 ? <EmptyState title="暂无角色定义" /> : null}
         {roles.length > 0 ? (
-          <DataTable
-            columns={[
-              { key: "code", label: "角色" },
-              { key: "name", label: "名称" },
-              { key: "description", label: "说明" },
-              {
-                key: "permissions",
-                label: "能力",
-                render: (_row, value) => (Array.isArray(value) ? value.join("、") : "—"),
-              },
-              { key: "masking", label: "脱敏策略" },
-            ]}
-            rows={roles.map((item) => ({ ...item }))}
-          />
+          <div className="grid gap-4 md:grid-cols-3">
+            {roles.map((item) => {
+              const code = item.code as Role;
+              const meta = ROLE_META[code] ?? ROLE_META.viewer;
+              const Icon = meta.icon;
+              const isCurrent = role === item.code;
+              return (
+                <div
+                  key={item.code}
+                  className={[
+                    "rounded-2xl border p-4 transition-all",
+                    isCurrent
+                      ? "border-slate-900 bg-slate-50/70 shadow-xs"
+                      : "border-slate-200 bg-white",
+                  ].join(" ")}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className={`flex h-8 w-8 items-center justify-center rounded-xl ${meta.accent}`}>
+                        <Icon size={15} aria-hidden />
+                      </span>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-slate-900">{item.name}</span>
+                          <span className="font-mono text-[11px] text-slate-400">{item.code}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">{item.masking}</div>
+                      </div>
+                    </div>
+                    {isCurrent ? (
+                      <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white">
+                        当前角色
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-3 text-xs leading-relaxed text-slate-600">{item.description}</p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {(item.permissions ?? []).map((perm) => (
+                      <span
+                        key={perm}
+                        className={`rounded-md border px-2 py-0.5 text-[10px] font-medium ${meta.badge}`}
+                      >
+                        {perm}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         ) : null}
       </SectionCard>
 
-      <SectionCard title="敏感列与掩码规则" description="所有敏感列统一由后端 mask_rows 处理">
+      {/* 敏感列与掩码规则 */}
+      <SectionCard title="敏感列与脱敏规则" description="所有敏感字段统一在后端 mask_rows 层完成掩码">
         {policyLoading ? <LoadingState text="正在读取安全策略…" /> : null}
         {policyError ? <ErrorAlert message={policyError} onRetry={loadPolicies} /> : null}
         {policy ? (
           <>
             <DataTable
               columns={[
-                { key: "table", label: "表" },
-                { key: "column", label: "列" },
-                { key: "classification", label: "分类" },
-                { key: "description", label: "说明" },
+                {
+                  key: "table",
+                  label: "表名",
+                  render: (_row, value) => (
+                    <span className="font-mono font-medium text-slate-900">{String(value ?? "")}</span>
+                  ),
+                },
+                {
+                  key: "column",
+                  label: "敏感列",
+                  render: (_row, value) => (
+                    <span className="font-mono text-slate-700">{String(value ?? "")}</span>
+                  ),
+                },
+                {
+                  key: "classification",
+                  label: "敏感分级",
+                  render: (_row, value) => <SensitiveBadge classification={String(value ?? "")} />,
+                },
+                { key: "description", label: "字段说明" },
                 {
                   key: "masking",
-                  label: "admin / analyst / viewer",
-                  render: (_row, value) => maskingText(value as Record<string, string>),
+                  label: "三角色掩码规则 (admin / analyst / viewer)",
+                  render: (_row, value) => (
+                    <span className="font-mono text-[11px] text-slate-600">
+                      {maskingText(value as Record<string, string>)}
+                    </span>
+                  ),
                 },
               ]}
               rows={policy.sensitive_columns.map((item) => ({ ...item }))}
               emptyText="没有配置敏感列"
             />
             {policy.audit_fields.length > 0 ? (
-              <p className="mt-3 text-[11px] text-slate-500">审计字段：{policy.audit_fields.join("、")}</p>
+              <p className="mt-3 text-[11px] text-slate-500">
+                审计留痕字段：{policy.audit_fields.join("、")}
+              </p>
             ) : null}
           </>
         ) : null}
       </SectionCard>
 
+      {/* 实时脱敏预览 */}
       <SectionCard
-        title="实时脱敏预览"
-        description="对同一张敏感表 dim_customer 分别以三种角色请求，观察 phone / bank_account 差异"
+        title="实时三角色脱敏对比预览"
+        description="同屏以 admin / analyst / viewer 三种角色请求 dim_customer，实时比对 phone 与 bank_account 掩码效果"
       >
         {previewLoading ? <LoadingState text="正在获取三角色样本…" /> : null}
         {previewError ? <ErrorAlert message={previewError} onRetry={loadPreview} /> : null}
@@ -214,11 +298,17 @@ export default function SecurityPage() {
           <div className="grid gap-4 lg:grid-cols-3">
             {PREVIEW_ROLES.map((previewRole) => {
               const detail = preview[previewRole];
+              const meta = ROLE_META[previewRole];
               return (
-                <div key={previewRole} className="rounded-xl border border-slate-200 p-3">
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-700">{previewRole}</span>
-                    <span className="text-[11px] text-slate-400">
+                <div key={previewRole} className="rounded-2xl border border-slate-200 bg-slate-50/40 p-3.5">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold ${meta.badge}`}
+                    >
+                      <Lock size={11} aria-hidden />
+                      {previewRole}
+                    </span>
+                    <span className="tabular-nums text-[11px] text-slate-400">
                       {detail ? `${detail.sample_rows.length} 行样本` : "无数据"}
                     </span>
                   </div>
@@ -234,15 +324,17 @@ export default function SecurityPage() {
                       emptyText="无样本行"
                     />
                   ) : (
-                    <div className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-500">
+                    <div className="rounded-xl border border-dashed border-slate-300 bg-white px-3 py-8 text-center text-xs text-slate-500">
                       数据库未播种或无样本
                     </div>
                   )}
                   {detail?.masked_columns?.length ? (
-                    <p className="mt-2 text-[11px] text-slate-500">
-                      已掩码：{(detail.masked_columns ?? []).join("、")}
+                    <p className="mt-2.5 text-[11px] text-slate-500">
+                      后端已掩码：<span className="font-mono">{(detail.masked_columns ?? []).join("、")}</span>
                     </p>
-                  ) : null}
+                  ) : (
+                    <p className="mt-2.5 text-[11px] text-emerald-700">明文可见（无掩码列）</p>
+                  )}
                 </div>
               );
             })}
@@ -250,15 +342,16 @@ export default function SecurityPage() {
         ) : null}
       </SectionCard>
 
+      {/* 查询审计 */}
       <SectionCard
-        title="查询审计"
-        description="每次问数（含不可回答与失败）均留痕，不记录敏感原值"
+        title="自然语言问数审计日志"
+        description="每次问数（含不可回答与执行失败）均自动留痕，不记录敏感原值"
         actions={
           <div className="flex items-center gap-2">
             <select
               value={auditRole}
               onChange={(event) => setAuditRole(event.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 outline-none focus:border-slate-500"
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-blue-500"
             >
               <option value="all">全部角色</option>
               <option value="admin">admin</option>
@@ -268,7 +361,7 @@ export default function SecurityPage() {
             <select
               value={auditLimit}
               onChange={(event) => setAuditLimit(Number(event.target.value))}
-              className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 outline-none focus:border-slate-500"
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-blue-500"
             >
               <option value={20}>20 条</option>
               <option value={50}>50 条</option>
@@ -285,7 +378,15 @@ export default function SecurityPage() {
               { key: "created_at", label: "时间", render: (_row, value) => formatDate(value) },
               { key: "question", label: "问题" },
               { key: "intent", label: "意图" },
-              { key: "role", label: "角色" },
+              {
+                key: "role",
+                label: "角色",
+                render: (_row, value) => (
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700">
+                    {String(value ?? "")}
+                  </span>
+                ),
+              },
               {
                 key: "status",
                 label: "状态",
@@ -296,7 +397,12 @@ export default function SecurityPage() {
               {
                 key: "masked_columns",
                 label: "掩码列",
-                render: (_row, value) => (Array.isArray(value) && value.length ? value.join("、") : "—"),
+                render: (_row, value) =>
+                  Array.isArray(value) && value.length ? (
+                    <span className="font-mono text-[11px] text-amber-700">{value.join("、")}</span>
+                  ) : (
+                    "—"
+                  ),
               },
               { key: "duration_ms", label: "耗时(ms)", align: "right" },
               {

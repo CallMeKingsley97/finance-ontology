@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw, X } from "lucide-react";
+import { RefreshCw, Table2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import DataTable from "@/components/DataTable";
@@ -71,6 +71,15 @@ export default function SourceMetadataPanel({
     }
   }, [open, source, load]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   const selected = useMemo(() => {
     if (!metadata || metadata.tables.length === 0) return null;
     return (
@@ -108,17 +117,22 @@ export default function SourceMetadataPanel({
   if (!open || !source) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="presentation">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]"
+      role="presentation"
+      onClick={onClose}
+    >
       <div
-        className="card flex h-[86vh] w-full max-w-5xl flex-col p-4 sm:p-5"
+        className="card animate-modal flex h-[86vh] w-full max-w-5xl flex-col p-4 sm:p-5 shadow-2xl"
         role="dialog"
         aria-modal="true"
         aria-labelledby="source-metadata-title"
+        onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3.5">
           <div>
             <h2 id="source-metadata-title" className="text-base font-semibold text-slate-900">
-              元数据 · {source.name}
+              元数据快照 · {source.name}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
               类型 {source.kind} · 表数 {source.table_count}
@@ -130,15 +144,15 @@ export default function SourceMetadataPanel({
               type="button"
               onClick={() => void load(true)}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               <RefreshCw size={13} className={loading ? "animate-spin" : ""} aria-hidden />
-              刷新
+              刷新快照
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               aria-label="关闭"
             >
               <X size={16} />
@@ -150,12 +164,12 @@ export default function SourceMetadataPanel({
         {loading && !metadata ? <div className="mt-4"><LoadingState text="正在读取元数据…" /></div> : null}
 
         {metadata ? (
-          <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(220px,30%)_1fr]">
-            <div className="min-h-0 overflow-auto rounded-lg border border-slate-200">
+          <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(230px,30%)_1fr]">
+            <div className="min-h-0 overflow-auto rounded-xl border border-slate-200 bg-slate-50/40 p-2">
               {metadata.tables.length === 0 ? (
                 <div className="p-4 text-xs text-slate-500">该源暂无可展示的表。</div>
               ) : (
-                <ul className="divide-y divide-slate-100">
+                <ul className="space-y-1">
                   {metadata.tables.map((table) => {
                     const active = selected?.schema === table.schema && selected?.name === table.name;
                     return (
@@ -163,21 +177,25 @@ export default function SourceMetadataPanel({
                         <button
                           type="button"
                           onClick={() => setSelectedKey(tableKey(table))}
-                          className={`w-full px-3 py-2 text-left text-xs hover:bg-slate-50 ${
-                            active ? "bg-slate-100" : ""
-                          }`}
+                          className={[
+                            "w-full cursor-pointer rounded-xl px-3 py-2 text-left text-xs transition-colors",
+                            active
+                              ? "bg-slate-900 text-white shadow-xs"
+                              : "bg-white text-slate-700 hover:bg-slate-100",
+                          ].join(" ")}
                         >
-                          <span className="block font-medium text-slate-800">
-                            {table.schema}.{table.name}
+                          <span className="flex items-center gap-1.5 font-mono font-medium">
+                            <Table2 size={12} className={active ? "text-blue-300" : "text-slate-400"} aria-hidden />
+                            <span className="truncate">{table.schema}.{table.name}</span>
                           </span>
-                          <span className="mt-0.5 block text-slate-500">
+                          <span className={`mt-1 block text-[11px] ${active ? "text-slate-300" : "text-slate-500"}`}>
                             {table.row_count === null ? "行数未知" : `${formatNumber(table.row_count, 0)} 行`}
                             {table.row_count_estimated ? "（估算）" : ""} · {table.column_count} 列
                           </span>
                           {table.sensitive_columns.length > 0 ? (
                             <span className="mt-1 flex flex-wrap items-center gap-1">
                               <SensitiveBadge />
-                              <span className="text-[11px] text-amber-700">
+                              <span className={`text-[10px] ${active ? "text-amber-300" : "text-amber-700"}`}>
                                 {table.sensitive_columns.join(", ")}
                               </span>
                             </span>
@@ -192,7 +210,7 @@ export default function SourceMetadataPanel({
 
             <div className="min-h-0 overflow-auto pr-1">
               {metadata.truncated || metadata.warnings.length > 0 ? (
-                <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">
+                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">
                   {metadata.warnings.length > 0
                     ? metadata.warnings.join("；")
                     : "元数据已截断，仅展示部分内容。"}
@@ -205,8 +223,8 @@ export default function SourceMetadataPanel({
               ) : null}
               {detail ? (
                 <div className="space-y-4">
-                  <div>
-                    <h3 className="text-sm font-semibold text-slate-900">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                    <h3 className="font-mono text-sm font-semibold text-slate-900">
                       {detail.schema}.{detail.name}
                     </h3>
                     <p className="mt-1 text-xs text-slate-500">
@@ -215,13 +233,13 @@ export default function SourceMetadataPanel({
                     </p>
                     {detail.primary_key && detail.primary_key.length > 0 ? (
                       <p className="mt-1 text-xs text-slate-500">
-                        主键：<span className="font-mono">{detail.primary_key.join(", ")}</span>
+                        主键：<span className="font-mono text-slate-700">{detail.primary_key.join(", ")}</span>
                       </p>
                     ) : null}
                   </div>
 
                   <div>
-                    <h4 className="mb-2 text-xs font-semibold text-slate-700">列</h4>
+                    <h4 className="mb-2 text-xs font-semibold text-slate-700">列定义</h4>
                     <DataTable
                       columns={[
                         { key: "name", label: "列名" },
@@ -241,43 +259,44 @@ export default function SourceMetadataPanel({
                     />
                   </div>
 
-                  <div>
-                    <h4 className="mb-2 text-xs font-semibold text-slate-700">外键</h4>
-                    <DataTable
-                      columns={[
-                        { key: "from_column", label: "本表列" },
-                        { key: "to_schema", label: "目标 schema" },
-                        { key: "to_table", label: "目标表" },
-                        { key: "to_column", label: "目标列" },
-                      ]}
-                      rows={detail.foreign_keys.map((item) => ({ ...item }))}
-                      emptyText="无外键"
-                      maxHeight={180}
-                    />
-                  </div>
-
-                  <div>
-                    <h4 className="mb-2 text-xs font-semibold text-slate-700">索引</h4>
-                    <DataTable
-                      columns={[
-                        { key: "name", label: "索引名" },
-                        { key: "unique", label: "唯一" },
-                        {
-                          key: "columns",
-                          label: "列",
-                          render: (_row, value) =>
-                            formatCell(Array.isArray(value) ? value.join(", ") : value),
-                        },
-                      ]}
-                      rows={detail.indexes.map((item) => ({ ...item }))}
-                      emptyText="无索引"
-                      maxHeight={180}
-                    />
+                  <div className="grid gap-4 xl:grid-cols-2">
+                    <div>
+                      <h4 className="mb-2 text-xs font-semibold text-slate-700">外键</h4>
+                      <DataTable
+                        columns={[
+                          { key: "from_column", label: "本表列" },
+                          { key: "to_schema", label: "目标 schema" },
+                          { key: "to_table", label: "目标表" },
+                          { key: "to_column", label: "目标列" },
+                        ]}
+                        rows={detail.foreign_keys.map((item) => ({ ...item }))}
+                        emptyText="无外键"
+                        maxHeight={180}
+                      />
+                    </div>
+                    <div>
+                      <h4 className="mb-2 text-xs font-semibold text-slate-700">索引</h4>
+                      <DataTable
+                        columns={[
+                          { key: "name", label: "索引名" },
+                          { key: "unique", label: "唯一" },
+                          {
+                            key: "columns",
+                            label: "列",
+                            render: (_row, value) =>
+                              formatCell(Array.isArray(value) ? value.join(", ") : value),
+                          },
+                        ]}
+                        rows={detail.indexes.map((item) => ({ ...item }))}
+                        emptyText="无索引"
+                        maxHeight={180}
+                      />
+                    </div>
                   </div>
 
                   <div>
                     <h4 className="mb-2 text-xs font-semibold text-slate-700">
-                      样本（{detail.sample_rows.length} 行，敏感列已按角色脱敏）
+                      样本预览（{detail.sample_rows.length} 行，敏感列已按角色脱敏）
                     </h4>
                     <DataTable
                       columns={detail.columns.map((column) => ({

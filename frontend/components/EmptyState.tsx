@@ -13,11 +13,15 @@ export default function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-      <Inbox size={22} className="text-slate-400" aria-hidden />
-      <div className="text-sm font-medium text-slate-700">{title}</div>
-      {description ? <p className="max-w-md text-xs leading-relaxed text-slate-500">{description}</p> : null}
-      {action ? <div className="mt-2">{action}</div> : null}
+    <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-slate-200 bg-white/80 px-6 py-12 text-center">
+      <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+        <Inbox size={20} aria-hidden />
+      </span>
+      <div className="text-sm font-semibold text-slate-800">{title}</div>
+      {description ? (
+        <p className="max-w-md text-xs leading-relaxed text-slate-500">{description}</p>
+      ) : null}
+      {action ? <div className="mt-1">{action}</div> : null}
     </div>
   );
 }

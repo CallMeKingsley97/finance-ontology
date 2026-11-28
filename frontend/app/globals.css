@@ -2,35 +2,110 @@
 
 :root {
   color-scheme: light;
+  --surface-canvas: #f4f6fa;
+  --surface-card: #ffffff;
+  --surface-muted: #f8fafc;
+  --border-subtle: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent-primary: #1e3a8a;
+  --accent-interactive: #2563eb;
 }
 
 html {
   font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
   margin: 0;
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
 }
 
 * {
   box-sizing: border-box;
 }
 
-/* 通用卡片外观，避免在大量组件中重复长串工具类 */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 通用卡片外观：细腻边框与轻盈阴影 */
 .card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.75rem;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  background: var(--surface-card);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 0.875rem;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 1px 3px rgba(15, 23, 42, 0.02);
+}
+
+.card-interactive {
+  background: var(--surface-card);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  border-radius: 0.875rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.card-interactive:hover {
+  border-color: #cbd5e1;
+  box-shadow:
+    0 6px 18px -6px rgba(15, 23, 42, 0.08),
+    0 2px 4px -1px rgba(15, 23, 42, 0.03);
 }
 
 .table-scroll {
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.table-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.table-scroll::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal {
+  animation: modal-pop 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes toast-slide {
+  from {
+    opacity: 0;
+    transform: translateX(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.animate-toast {
+  animation: toast-slide 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* 报告打印：隐藏侧边栏、顶栏、按钮与筛选，保留报告主体 */
@@ -53,6 +128,7 @@ body {
   .print-area .card {
     break-inside: avoid;
     box-shadow: none;
+    border-color: #cbd5e1;
   }
 
   .report-section {

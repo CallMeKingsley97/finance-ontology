@@ -32,30 +32,34 @@ export default function DataTable({
 }) {
   if (!rows || rows.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-xs text-slate-500">
+      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center text-xs text-slate-500">
         {emptyText}
       </div>
     );
   }
 
   const alignClass = (align?: string) =>
-    align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
+    align === "right"
+      ? "text-right tabular-nums"
+      : align === "center"
+        ? "text-center"
+        : "text-left";
 
   return (
     <div
-      className="table-scroll rounded-lg border border-slate-200"
+      className="table-scroll rounded-xl border border-slate-200/90 bg-white"
       style={maxHeight ? { maxHeight } : undefined}
     >
       <table className="min-w-full border-collapse text-xs">
-        <thead className="sticky top-0 bg-slate-50 text-slate-600">
+        <thead className="sticky top-0 z-10 bg-slate-50/95 text-slate-600 backdrop-blur-xs">
           <tr>
             {columns.map((column) => (
               <th
                 key={column.key}
                 scope="col"
-                className={`whitespace-nowrap border-b border-slate-200 px-3 py-2 font-medium ${alignClass(column.align)}`}
+                className={`whitespace-nowrap border-b border-slate-200 px-3.5 py-2.5 font-semibold tracking-wide ${alignClass(column.align)}`}
               >
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1.5">
                   {column.label}
                   {sensitiveColumns.includes(column.key) ? <SensitiveBadge /> : null}
                 </span>
@@ -63,13 +67,13 @@ export default function DataTable({
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody className="divide-y divide-slate-100">
           {rows.map((row, rowIndex) => (
             <tr
               key={rowIndex}
               onClick={onRowClick ? () => onRowClick(row, rowIndex) : undefined}
               className={[
-                "odd:bg-white even:bg-slate-50/60 hover:bg-slate-100/60",
+                "transition-colors odd:bg-white even:bg-slate-50/40 hover:bg-blue-50/40",
                 onRowClick ? "cursor-pointer" : "",
                 rowClassName ? rowClassName(row, rowIndex) : "",
               ]
@@ -82,7 +86,7 @@ export default function DataTable({
                 return (
                   <td
                     key={column.key}
-                    className={`border-b border-slate-100 px-3 py-2 align-top text-slate-700 ${alignClass(column.align)}`}
+                    className={`px-3.5 py-2.5 align-middle text-slate-700 ${alignClass(column.align)}`}
                   >
                     {rendered}
                   </td>

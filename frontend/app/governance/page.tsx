@@ -1,12 +1,15 @@
 "use client";
 
-import { RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Database, RefreshCw, ShieldCheck, TableProperties } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
 import ErrorAlert from "@/components/ErrorAlert";
 import KpiCard from "@/components/KpiCard";
 import LoadingState from "@/components/LoadingState";
+import PageHeader from "@/components/PageHeader";
+import Tabs, { tabButtonId, tabPanelId } from "@/components/Tabs";
+import { useToast } from "@/components/ToastProvider";
 import CatalogPanel from "@/components/governance/CatalogPanel";
 import QualityPanel from "@/components/governance/QualityPanel";
 import SyncMonitorPanel, { type ActionFeedback } from "@/components/governance/SyncMonitorPanel";
@@ -53,6 +56,7 @@ function GovernanceWorkbench() {
   const pathname = usePathname() ?? "/governance";
   const searchParams = useSearchParams();
   const [role] = useDemoRole();
+  const { toast } = useToast();
 
   const tabParam = searchParams.get("tab");
   const tab = tabParam === "catalog" ? "catalog" : tabParam === "quality" ? "quality" : "sync";
@@ -200,10 +204,14 @@ function GovernanceWorkbench() {
     setActionNotice(null);
     try {
       const result = await syncSource(sourceId);
-      setActionNotice(`已提交同步任务 ${result.run_id}，运行状态将自动刷新。`);
+      const msg = `已提交同步任务 ${result.run_id}，运行状态将自动刷新。`;
+      setActionNotice(msg);
+      toast({ title: "已提交单源同步", description: msg, tone: "success" });
       await Promise.all([loadRuns(true), loadOverview(true)]);
     } catch (err) {
-      setActionError(toActionFeedback(err));
+      const fb = toActionFeedback(err);
+      setActionError(fb);
+      toast({ title: "同步提交失败", description: fb.message, tone: "error" });
     } finally {
       setSyncingId(null);
     }
@@ -216,10 +224,14 @@ function GovernanceWorkbench() {
     try {
       const result = await syncAll({});
       const skippedText = result.skipped.length ? `，跳过 ${result.skipped.length} 个运行中源` : "";
-      setActionNotice(`已提交 ${result.runs.length} 个同步任务${skippedText}。`);
+      const msg = `已提交 ${result.runs.length} 个同步任务${skippedText}。`;
+      setActionNotice(msg);
+      toast({ title: "批量同步已提交", description: msg, tone: "success" });
       await Promise.all([loadRuns(true), loadOverview(true)]);
     } catch (err) {
-      setActionError(toActionFeedback(err));
+      const fb = toActionFeedback(err);
+      setActionError(fb);
+      toast({ title: "批量同步失败", description: fb.message, tone: "error" });
     } finally {
       setBatchLoading(false);
     }
@@ -233,125 +245,117 @@ function GovernanceWorkbench() {
   const isAdmin = role === "admin";
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">治理工作台</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            数据接入与元数据资产的一站式视图
-            {summary?.last_sync_at ? ` · 最近同步 ${formatDate(summary.last_sync_at)}` : ""}
-          </p>
-        </div>
-        <div className="no-print flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              void loadOverview();
-              void loadRuns();
-            }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-          >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} aria-hidden />
-            刷新
-          </button>
-          {isAdmin ? (
+    <div className="space-y-6">
+      <PageHeader
+        icon={ShieldCheck}
+        title="数据治理工作台"
+        description={`数据同步调度、元数据目录认领与质量规则守护一站式工作台${
+          summary?.last_sync_at ? ` · 最近同步 ${formatDate(summary.last_sync_at)}` : ""
+        }`}
+        badge={
+          shouldPoll ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-500" />
+              自动轮询刷新中
+            </span>
+          ) : null
+        }
+        notice={
+          !isAdmin ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-800">
+              当前角色为 <span className="font-mono font-semibold">{role}</span>，触发同步仅{" "}
+              <span className="font-mono font-semibold">admin</span> 可用；目录编辑与质量运行{" "}
+              <span className="font-mono font-semibold">admin / analyst</span> 可用，viewer 只读。
+            </div>
+          ) : null
+        }
+        actions={
+          <>
             <button
               type="button"
-              onClick={() => void handleSyncAll()}
-              disabled={batchLoading || sourceCount === 0}
-              title={sourceCount === 0 ? "暂无可同步的外部数据源" : "同步全部已注册外部数据源"}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => {
+                void loadOverview();
+                void loadRuns();
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
-              <ShieldCheck size={13} aria-hidden />
-              {batchLoading ? "提交中…" : "全部同步"}
+              <RefreshCw size={13} className={loading ? "animate-spin" : ""} aria-hidden />
+              刷新
             </button>
-          ) : null}
-        </div>
-      </div>
-
-      {!isAdmin ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-700">
-          当前角色为 {role}，触发同步仅 admin 可用；目录编辑 admin/analyst 可用，viewer 只读。
-        </div>
-      ) : null}
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => void handleSyncAll()}
+                disabled={batchLoading || sourceCount === 0}
+                title={sourceCount === 0 ? "暂无可同步的外部数据源" : "同步全部已注册外部数据源"}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ShieldCheck size={13} aria-hidden />
+                {batchLoading ? "提交中…" : "全部同步"}
+              </button>
+            ) : null}
+          </>
+        }
+      />
 
       {error ? (
-        <div role="alert">
-          <ErrorAlert
-            message={error}
-            onRetry={() => {
-              void loadOverview();
-              void loadRuns();
-            }}
-          />
-        </div>
+        <ErrorAlert
+          message={error}
+          onRetry={() => {
+            void loadOverview();
+            void loadRuns();
+          }}
+        />
       ) : null}
 
       {loading && !summary ? <LoadingState text="正在加载治理工作台…" /> : null}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="待认领表" formatted={`${summary?.tables_unclaimed ?? 0} 张`} />
-        <KpiCard label="待补充字段" formatted={`${summary?.columns_pending ?? 0} 个`} />
-        <KpiCard label="失败运行（7 天）" formatted={`${failureCount} 次`} />
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <KpiCard
-          label="已同步源"
+          label="待认领表"
+          formatted={`${summary?.tables_unclaimed ?? 0} 张`}
+          icon={TableProperties}
+          tone="amber"
+        />
+        <KpiCard
+          label="待补充字段"
+          formatted={`${summary?.columns_pending ?? 0} 个`}
+          icon={Database}
+          tone="blue"
+        />
+        <KpiCard
+          label="失败运行（7 天）"
+          formatted={`${failureCount} 次`}
+          icon={AlertTriangle}
+          tone={failureCount > 0 ? "rose" : "emerald"}
+        />
+        <KpiCard
+          label="已同步数据源"
           formatted={`${summary?.sources_synced ?? 0}/${summary?.sources_total ?? 0}`}
+          icon={CheckCircle2}
+          tone="emerald"
         />
       </div>
 
-      <div role="tablist" aria-label="治理视图" className="flex gap-1 border-b border-slate-200">
-        <button
-          type="button"
-          role="tab"
-          id="governance-tab-sync"
-          aria-selected={tab === "sync"}
-          aria-controls="governance-panel-sync"
-          onClick={() => setParams({ tab: "sync" })}
-          className={[
-            "cursor-pointer border-b-2 px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400",
-            tab === "sync"
-              ? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800",
-          ].join(" ")}
-        >
-          同步监控
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="governance-tab-catalog"
-          aria-selected={tab === "catalog"}
-          aria-controls="governance-panel-catalog"
-          onClick={() => setParams({ tab: "catalog" })}
-          className={[
-            "cursor-pointer border-b-2 px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400",
-            tab === "catalog"
-              ? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800",
-          ].join(" ")}
-        >
-          元数据目录
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="governance-tab-quality"
-          aria-selected={tab === "quality"}
-          aria-controls="governance-panel-quality"
-          onClick={() => setParams({ tab: "quality" })}
-          className={[
-            "cursor-pointer border-b-2 px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400",
-            tab === "quality"
-              ? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800",
-          ].join(" ")}
-        >
-          质量规则
-        </button>
-      </div>
+      <Tabs
+        idPrefix="governance"
+        ariaLabel="治理视图"
+        variant="pills"
+        value={tab}
+        onChange={(next) => setParams({ tab: next })}
+        items={[
+          { value: "sync", label: "同步监控", badge: runs.length },
+          { value: "catalog", label: "元数据目录", badge: summary?.tables_total },
+          { value: "quality", label: "质量规则" },
+        ]}
+      />
 
       {tab === "sync" ? (
-        <div role="tabpanel" id="governance-panel-sync" aria-labelledby="governance-tab-sync">
+        <div
+          role="tabpanel"
+          id={tabPanelId("governance", "sync")}
+          aria-labelledby={tabButtonId("governance", "sync")}
+        >
           <SyncMonitorPanel
             role={role}
             items={sourceData?.items ?? []}
@@ -381,16 +385,26 @@ function GovernanceWorkbench() {
           />
         </div>
       ) : tab === "catalog" ? (
-        <div role="tabpanel" id="governance-panel-catalog" aria-labelledby="governance-tab-catalog">
+        <div
+          role="tabpanel"
+          id={tabPanelId("governance", "catalog")}
+          aria-labelledby={tabButtonId("governance", "catalog")}
+        >
           <CatalogPanel
             role={role}
             selectedId={selectedTable}
-            onSelect={(tableId) => setParams({ tab: "catalog", table: tableId === null ? null : String(tableId) })}
+            onSelect={(tableId) =>
+              setParams({ tab: "catalog", table: tableId === null ? null : String(tableId) })
+            }
             onChanged={() => void loadOverview(true)}
           />
         </div>
       ) : (
-        <div role="tabpanel" id="governance-panel-quality" aria-labelledby="governance-tab-quality">
+        <div
+          role="tabpanel"
+          id={tabPanelId("governance", "quality")}
+          aria-labelledby={tabButtonId("governance", "quality")}
+        >
           <QualityPanel role={role} onChanged={() => void loadOverview(true)} />
         </div>
       )}

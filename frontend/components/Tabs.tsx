@@ -17,10 +17,6 @@ export function tabPanelId(idPrefix: string, value: string): string {
   return `${idPrefix}-panel-${value}`;
 }
 
-/**
- * 共享 Tab 组件：页面级与详情二级复用。
- * 调用方负责渲染 role="tabpanel" 容器，并使用 tabButtonId/tabPanelId 对齐 id。
- */
 export default function Tabs({
   items,
   value,
@@ -28,6 +24,7 @@ export default function Tabs({
   ariaLabel,
   idPrefix,
   size = "md",
+  variant = "underline",
   className = "",
 }: {
   items: TabItem[];
@@ -36,6 +33,7 @@ export default function Tabs({
   ariaLabel: string;
   idPrefix: string;
   size?: "md" | "sm";
+  variant?: "underline" | "pills";
   className?: string;
 }) {
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -79,6 +77,61 @@ export default function Tabs({
   };
 
   const sizeClass = size === "sm" ? "px-3 py-1.5 text-xs" : "px-4 py-2 text-sm";
+
+  if (variant === "pills") {
+    return (
+      <div
+        role="tablist"
+        aria-label={ariaLabel}
+        aria-orientation="horizontal"
+        className={`inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 ${className}`}
+      >
+        {items.map((item) => {
+          const active = item.value === value;
+          return (
+            <button
+              key={item.value}
+              ref={(node) => {
+                buttonRefs.current[item.value] = node;
+              }}
+              type="button"
+              role="tab"
+              id={tabButtonId(idPrefix, item.value)}
+              aria-selected={active}
+              aria-controls={tabPanelId(idPrefix, item.value)}
+              aria-disabled={item.disabled || undefined}
+              tabIndex={active ? 0 : -1}
+              disabled={item.disabled}
+              onClick={() => {
+                if (item.disabled || item.value === value) return;
+                onChange(item.value);
+              }}
+              onKeyDown={(event) => handleKeyDown(event, item.value)}
+              className={[
+                "inline-flex cursor-pointer items-center rounded-lg font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-50",
+                size === "sm" ? "px-3 py-1 text-xs" : "px-3.5 py-1.5 text-xs",
+                active
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900",
+              ].join(" ")}
+            >
+              {item.label}
+              {item.badge !== undefined && item.badge !== null && item.badge !== "" ? (
+                <span
+                  className={[
+                    "ml-1.5 rounded-full px-1.5 py-0.5 text-[10px]",
+                    active ? "bg-slate-100 text-slate-700" : "bg-white/70 text-slate-500",
+                  ].join(" ")}
+                >
+                  {item.badge}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
     <div

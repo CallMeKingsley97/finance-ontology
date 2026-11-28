@@ -116,6 +116,15 @@ export default function AutoOntologyCard({ role }: { role: Role }) {
     if (!isAdmin) setOpen(false);
   }, [isAdmin]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !testing && !saving) setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, testing, saving]);
+
   const openConfig = () => {
     setForm(formFromState(state));
     setFormError(null);

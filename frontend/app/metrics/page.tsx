@@ -1,17 +1,19 @@
 "use client";
 
-import { Plus, RefreshCw, Search } from "lucide-react";
+import { Gauge, Plus, RefreshCw, Search, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
 import ConfirmDialog from "@/components/ConfirmDialog";
 import ErrorAlert from "@/components/ErrorAlert";
 import LoadingState from "@/components/LoadingState";
+import PageHeader from "@/components/PageHeader";
+import SectionCard from "@/components/SectionCard";
 import Tabs, { tabButtonId, tabPanelId, type TabItem } from "@/components/Tabs";
+import { useToast } from "@/components/ToastProvider";
 import MetricDetailPanel, { type MetricDetailTab } from "@/components/metrics/MetricDetailPanel";
 import MetricSummaryCards from "@/components/metrics/MetricSummaryCards";
 import MetricTable from "@/components/metrics/MetricTable";
-import SectionCard from "@/components/SectionCard";
 import WorkbenchPanel from "@/components/metrics/WorkbenchPanel";
 import {
   ApiError,
@@ -88,6 +90,7 @@ function MetricsWorkbench() {
   const pathname = usePathname() ?? "/metrics";
   const searchParams = useSearchParams();
   const [role] = useDemoRole();
+  const { toast } = useToast();
 
   const rawTab = searchParams.get("tab");
   const rawDetail = searchParams.get("detail");
@@ -122,6 +125,15 @@ function MetricsWorkbench() {
   const [refreshToken, setRefreshToken] = useState(0);
 
   const canWrite = role === "admin" || role === "analyst";
+
+  useEffect(() => {
+    if (!createOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !creating) setCreateOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [createOpen, creating]);
 
   const setParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -300,7 +312,9 @@ function MetricsWorkbench() {
       const created = await createMetric(body);
       setForm(EMPTY_FORM);
       setCreateOpen(false);
-      setNotice(`指标 ${created.name}（${created.code}）已创建为草稿。`);
+      const msg = `指标 ${created.name}（${created.code}）已创建为草稿。`;
+      setNotice(msg);
+      toast({ title: "指标草稿已创建", description: msg, tone: "success" });
       setParams({ tab: "detail", metric: created.code, detail: "definition" });
       await Promise.all([loadSummary(true), loadList(true), loadDetail(created.code, true)]);
       setRefreshToken((value) => value + 1);
@@ -315,49 +329,48 @@ function MetricsWorkbench() {
     role === "viewer"
       ? "当前角色 viewer：只读浏览指标定义、版本、用例与别名。"
       : role === "analyst"
-        ? "当前角色 analyst：可新增/编辑指标、维护用例与别名、提交认证；认证仅 admin 可执行。"
-        : "当前角色 admin：可编辑指标、维护用例与别名、提交并认证版本。";
+        ? "当前角色 analyst：可新增/编辑指标、维护用例与别名、提交认证；最终认证仅 admin 可执行。"
+        : "当前角色 admin：可编辑指标、维护用例与别名、提交并执行最终认证。";
 
   const activeDetail = detail && metricParam && detail.code === metricParam ? detail : null;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">指标注册表</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            统一维护指标定义、口径边界、版本、测试用例与业务别名，认证后供问数引用。
-          </p>
-        </div>
-        <div className="no-print flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void refreshAll()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <RefreshCw size={13} className={listLoading ? "animate-spin" : ""} aria-hidden />
-            刷新
-          </button>
-          {canWrite ? (
+    <div className="space-y-6">
+      <PageHeader
+        icon={Gauge}
+        title="指标注册表"
+        description="统一维护财务指标定义、口径边界、版本生命周期、测试用例与业务别名，认证后供智能问数与报告引用。"
+        notice={
+          <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 text-xs text-slate-600">
+            {roleHint}
+          </div>
+        }
+        actions={
+          <>
             <button
               type="button"
-              onClick={() => {
-                setCreateOpen((value) => !value);
-                setCreateError(null);
-                if (activeTab !== "library") navigate({ tab: "library" });
-              }}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+              onClick={() => void refreshAll()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
-              <Plus size={13} aria-hidden />
-              {createOpen ? "取消新增" : "新增指标"}
+              <RefreshCw size={13} className={listLoading ? "animate-spin" : ""} aria-hidden />
+              刷新
             </button>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
-        {roleHint}
-      </div>
+            {canWrite ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateError(null);
+                  setCreateOpen(true);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-slate-800"
+              >
+                <Plus size={13} aria-hidden />
+                新增指标
+              </button>
+            ) : null}
+          </>
+        }
+      />
 
       {error ? <ErrorAlert message={error} onRetry={() => void loadList()} /> : null}
 
@@ -367,21 +380,21 @@ function MetricsWorkbench() {
         onChange={(next) => handlePageTabChange(next as PageTab)}
         ariaLabel="指标页面视图"
         idPrefix="metrics"
+        variant="pills"
       />
 
       <div
         role="tabpanel"
         id={tabPanelId("metrics", activeTab)}
         aria-labelledby={tabButtonId("metrics", activeTab)}
-        className="mt-4"
       >
         {activeTab === "library" ? (
           <div className="space-y-5">
             <MetricSummaryCards summary={summary} loading={summaryLoading} />
 
-            <SectionCard title="筛选指标" description="关键词匹配指标名称与编码；负责人为精确匹配。">
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
-                <label className="text-xs text-slate-600">
+            <SectionCard title="筛选指标" description="关键词匹配指标名称与编码；负责人支持精确匹配。">
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+                <label className="text-xs font-medium text-slate-600">
                   关键词
                   <input
                     value={qInput}
@@ -390,15 +403,15 @@ function MetricsWorkbench() {
                       if (event.key === "Enter") applyFilters();
                     }}
                     placeholder="指标名称或编码"
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-slate-500"
+                    className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-blue-500"
                   />
                 </label>
-                <label className="text-xs text-slate-600">
-                  状态
+                <label className="text-xs font-medium text-slate-600">
+                  认证状态
                   <select
                     value={status}
                     onChange={(event) => setStatus(event.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-slate-500"
+                    className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-blue-500"
                   >
                     <option value="">全部</option>
                     <option value="draft">草稿</option>
@@ -407,7 +420,7 @@ function MetricsWorkbench() {
                     <option value="deprecated">已废弃</option>
                   </select>
                 </label>
-                <label className="text-xs text-slate-600">
+                <label className="text-xs font-medium text-slate-600">
                   负责人
                   <input
                     value={ownerInput}
@@ -415,14 +428,14 @@ function MetricsWorkbench() {
                     onKeyDown={(event) => {
                       if (event.key === "Enter") applyFilters();
                     }}
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-slate-500"
+                    className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-blue-500"
                   />
                 </label>
                 <div className="flex items-end gap-2">
                   <button
                     type="button"
                     onClick={applyFilters}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
                   >
                     <Search size={13} aria-hidden />
                     查询
@@ -430,7 +443,7 @@ function MetricsWorkbench() {
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
                     重置
                   </button>
@@ -441,132 +454,15 @@ function MetricsWorkbench() {
             {notice ? (
               <div
                 aria-live="polite"
-                className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700"
+                className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-700"
               >
                 {notice}
               </div>
             ) : null}
 
-            {createOpen && canWrite ? (
-              <SectionCard
-                title="新增指标"
-                description="创建后自动生成 v0.1 草稿；补齐公式与用例后提交认证。"
-                actions={
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setCreateOpen(false)}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                    >
-                      取消
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleCreate()}
-                      disabled={creating}
-                      className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      {creating ? "创建中…" : "创建草稿"}
-                    </button>
-                  </div>
-                }
-              >
-                {createError ? (
-                  <ErrorAlert message={createError.message} details={createError.details ?? undefined} />
-                ) : null}
-                <div className="mt-3 grid gap-3 md:grid-cols-2">
-                  <label className="text-xs text-slate-600">
-                    指标编码 *
-                    <input
-                      value={form.code}
-                      onChange={(event) => setForm({ ...form, code: event.target.value })}
-                      placeholder="小写字母开头，如 custom_metric"
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-sm text-slate-800 outline-none focus:border-slate-500"
-                    />
-                  </label>
-                  <label className="text-xs text-slate-600">
-                    指标名称 *
-                    <input
-                      value={form.name}
-                      onChange={(event) => setForm({ ...form, name: event.target.value })}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-slate-500"
-                    />
-                  </label>
-                  <label className="text-xs text-slate-600 md:col-span-2">
-                    定义
-                    <textarea
-                      value={form.definition}
-                      onChange={(event) => setForm({ ...form, definition: event.target.value })}
-                      rows={2}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-800 outline-none focus:border-slate-500"
-                    />
-                  </label>
-                  <label className="text-xs text-slate-600">
-                    公式文本
-                    <input
-                      value={form.formula_text}
-                      onChange={(event) => setForm({ ...form, formula_text: event.target.value })}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-slate-500"
-                    />
-                  </label>
-                  <label className="text-xs text-slate-600">
-                    负责人
-                    <input
-                      value={form.owner}
-                      onChange={(event) => setForm({ ...form, owner: event.target.value })}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-slate-500"
-                    />
-                  </label>
-                  <label className="text-xs text-slate-600">
-                    业务域
-                    <input
-                      value={form.business_domain}
-                      onChange={(event) => setForm({ ...form, business_domain: event.target.value })}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-slate-500"
-                    />
-                  </label>
-                  <label className="text-xs text-slate-600">
-                    单位
-                    <input
-                      value={form.unit}
-                      onChange={(event) => setForm({ ...form, unit: event.target.value })}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-slate-500"
-                    />
-                  </label>
-                  <label className="text-xs text-slate-600">
-                    敏感级别
-                    <select
-                      value={form.sensitivity_level}
-                      onChange={(event) =>
-                        setForm({
-                          ...form,
-                          sensitivity_level: event.target.value as CreateForm["sensitivity_level"],
-                        })
-                      }
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-slate-500"
-                    >
-                      <option value="public">public</option>
-                      <option value="internal">internal</option>
-                      <option value="confidential">confidential</option>
-                      <option value="restricted">restricted</option>
-                    </select>
-                  </label>
-                  <label className="text-xs text-slate-600 md:col-span-2">
-                    公式 SQL（可稍后补）
-                    <textarea
-                      value={form.formula_sql}
-                      onChange={(event) => setForm({ ...form, formula_sql: event.target.value })}
-                      rows={3}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-[11px] text-slate-800 outline-none focus:border-slate-500"
-                    />
-                  </label>
-                </div>
-              </SectionCard>
-            ) : null}
-
             <SectionCard
               title="指标清单"
-              description="点击指标行或指标名称查看详情；从详情返回时保留选中。"
+              description="点击指标行或指标名称进入详情视图；从详情返回时保留选中状态。"
             >
               <MetricTable
                 items={list?.items ?? []}
@@ -593,7 +489,7 @@ function MetricsWorkbench() {
                 <button
                   type="button"
                   onClick={() => navigate({ tab: "library" })}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   返回指标库
                 </button>
@@ -622,6 +518,158 @@ function MetricsWorkbench() {
           />
         ) : null}
       </div>
+
+      {/* Create Metric Modal */}
+      {createOpen && canWrite ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]"
+          role="presentation"
+          onClick={() => {
+            if (!creating) setCreateOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-metric-title"
+            onClick={(event) => event.stopPropagation()}
+            className="card animate-modal max-h-[90vh] w-full max-w-2xl overflow-y-auto p-5 sm:p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+              <div>
+                <h2 id="create-metric-title" className="text-base font-semibold text-slate-900">
+                  新增财务指标
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  创建后自动生成 v0.1 草稿；补齐公式、边界与用例后可提交认证。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                disabled={creating}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="关闭"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {createError ? (
+              <div className="mt-3">
+                <ErrorAlert message={createError.message} details={createError.details ?? undefined} />
+              </div>
+            ) : null}
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-medium text-slate-700">
+                指标编码 *
+                <input
+                  value={form.code}
+                  onChange={(event) => setForm({ ...form, code: event.target.value })}
+                  placeholder="小写字母开头，如 custom_metric"
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-mono text-sm text-slate-800 outline-none focus:border-blue-500"
+                />
+              </label>
+              <label className="text-xs font-medium text-slate-700">
+                指标名称 *
+                <input
+                  value={form.name}
+                  onChange={(event) => setForm({ ...form, name: event.target.value })}
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-blue-500"
+                />
+              </label>
+              <label className="text-xs font-medium text-slate-700 sm:col-span-2">
+                业务定义
+                <textarea
+                  value={form.definition}
+                  onChange={(event) => setForm({ ...form, definition: event.target.value })}
+                  rows={2}
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500"
+                />
+              </label>
+              <label className="text-xs font-medium text-slate-700">
+                公式文本
+                <input
+                  value={form.formula_text}
+                  onChange={(event) => setForm({ ...form, formula_text: event.target.value })}
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-blue-500"
+                />
+              </label>
+              <label className="text-xs font-medium text-slate-700">
+                负责人
+                <input
+                  value={form.owner}
+                  onChange={(event) => setForm({ ...form, owner: event.target.value })}
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-blue-500"
+                />
+              </label>
+              <label className="text-xs font-medium text-slate-700">
+                业务域
+                <input
+                  value={form.business_domain}
+                  onChange={(event) => setForm({ ...form, business_domain: event.target.value })}
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-blue-500"
+                />
+              </label>
+              <label className="text-xs font-medium text-slate-700">
+                单位
+                <input
+                  value={form.unit}
+                  onChange={(event) => setForm({ ...form, unit: event.target.value })}
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-blue-500"
+                />
+              </label>
+              <label className="text-xs font-medium text-slate-700">
+                敏感级别
+                <select
+                  value={form.sensitivity_level}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      sensitivity_level: event.target.value as CreateForm["sensitivity_level"],
+                    })
+                  }
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-blue-500"
+                >
+                  <option value="public">public</option>
+                  <option value="internal">internal</option>
+                  <option value="confidential">confidential</option>
+                  <option value="restricted">restricted</option>
+                </select>
+              </label>
+              <label className="text-xs font-medium text-slate-700 sm:col-span-2">
+                公式 SQL（可稍后补齐）
+                <textarea
+                  value={form.formula_sql}
+                  onChange={(event) => setForm({ ...form, formula_sql: event.target.value })}
+                  rows={3}
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-800 outline-none focus:border-blue-500"
+                />
+              </label>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                disabled={creating}
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCreate()}
+                disabled={creating}
+                className="cursor-pointer rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {creating ? "创建中…" : "创建指标草稿"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={pendingNavigation !== null}

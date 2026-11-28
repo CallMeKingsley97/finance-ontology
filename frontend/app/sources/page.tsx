@@ -1,6 +1,15 @@
 "use client";
 
-import { Database, Play, Plus, RefreshCw, Settings2, Trash2, Upload } from "lucide-react";
+import {
+  Database,
+  HardDrive,
+  Play,
+  Plus,
+  RefreshCw,
+  Settings2,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -9,10 +18,12 @@ import DataTable from "@/components/DataTable";
 import EmptyState from "@/components/EmptyState";
 import ErrorAlert from "@/components/ErrorAlert";
 import LoadingState from "@/components/LoadingState";
+import PageHeader from "@/components/PageHeader";
 import SectionCard from "@/components/SectionCard";
 import SourceMetadataPanel from "@/components/SourceMetadataPanel";
 import SourceWizard from "@/components/SourceWizard";
 import StatusBadge from "@/components/StatusBadge";
+import { useToast } from "@/components/ToastProvider";
 import {
   deleteSource,
   errorMessage,
@@ -32,7 +43,7 @@ const FILE_KINDS = new Set(["csv", "excel", "sqlite"]);
 
 function KindBadge({ kind }: { kind: string }) {
   return (
-    <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide text-slate-600">
+    <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100/80 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-slate-700">
       {kind}
     </span>
   );
@@ -40,6 +51,7 @@ function KindBadge({ kind }: { kind: string }) {
 
 export default function SourcesPage() {
   const [role] = useDemoRole();
+  const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [sourceList, setSourceList] = useState<SourceItem[]>([]);
@@ -97,9 +109,12 @@ export default function SourcesPage() {
     setActionError(null);
     try {
       await syncSource(source.id);
+      toast({ title: "已提交同步任务", description: `数据源「${source.name}」开始后台同步`, tone: "success" });
       await loadSources();
     } catch (err) {
-      setActionError(errorMessage(err));
+      const msg = errorMessage(err);
+      setActionError(msg);
+      toast({ title: "同步提交失败", description: msg, tone: "error" });
     } finally {
       setSyncingId(null);
     }
@@ -114,9 +129,16 @@ export default function SourcesPage() {
           ? await testSource({})
           : await testSourceById(source.id);
       setTestResults((current) => ({ ...current, [source.id]: result }));
+      toast({
+        title: "连接测试通过",
+        description: `${source.name} · ${result.table_count} 张表 · ${result.latency_ms} ms`,
+        tone: "success",
+      });
       await loadSources();
     } catch (err) {
-      setActionError(errorMessage(err));
+      const msg = errorMessage(err);
+      setActionError(msg);
+      toast({ title: "连接测试失败", description: msg, tone: "error" });
     } finally {
       setTestLoadingId(null);
     }
@@ -129,6 +151,11 @@ export default function SourcesPage() {
       const result = await seedSource({ reset: true });
       setSeedResult(result);
       setConfirmOpen(false);
+      toast({
+        title: "数据库播种完成",
+        description: `共重建 ${result.tables.length} 张表，耗时 ${result.duration_ms} ms`,
+        tone: "success",
+      });
       await loadSources();
     } catch (err) {
       setSeedError(errorMessage(err));
@@ -143,6 +170,7 @@ export default function SourcesPage() {
     setDeleteError(null);
     try {
       await deleteSource(deleteTarget.id);
+      toast({ title: "数据源已删除", description: deleteTarget.name, tone: "info" });
       setDeleteTarget(null);
       await loadSources();
     } catch (err) {
@@ -159,6 +187,7 @@ export default function SourcesPage() {
       const form = new FormData();
       form.append("file", file);
       await replaceSourceFile(source.id, form);
+      toast({ title: "源文件已替换", description: `${source.name} (${file.name})`, tone: "success" });
       await loadSources();
     } catch (err) {
       setActionError(errorMessage(err));
@@ -169,7 +198,7 @@ export default function SourcesPage() {
     const result = testResults[source.id];
     if (!result) return null;
     return (
-      <div className="mt-2 text-[11px] text-emerald-700">
+      <div className="mt-3 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-[11px] font-medium text-emerald-700">
         连接测试通过 · {result.table_count} 张表 · {result.latency_ms} ms
         {result.server_version ? ` · ${result.server_version}` : ""}
       </div>
@@ -177,44 +206,45 @@ export default function SourcesPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">数据源</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            内置 SQLite 业务库 + 外部数据源接入；外部源仅做连接测试与元数据浏览，不做数据物化。
-          </p>
-        </div>
-        <div className="no-print flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadSources()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} aria-hidden />
-            刷新
-          </button>
-          {isAdmin ? (
+    <div className="space-y-6">
+      <PageHeader
+        icon={Database}
+        title="数据源管理"
+        description="管理内置 SQLite 业务演示库与外部结构化数据源；支持连通性探测、文件替换与元数据快照浏览。"
+        notice={
+          !isAdmin ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-800">
+              当前角色为 <span className="font-mono font-semibold">{role}</span>，新增、测试、播种、上传与删除仅{" "}
+              <span className="font-mono font-semibold">admin</span> 可用；你仍可浏览数据源列表与元数据快照。
+            </div>
+          ) : null
+        }
+        actions={
+          <>
             <button
               type="button"
-              onClick={() => setWizardOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+              onClick={() => void loadSources()}
+              disabled={loading}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
-              <Plus size={13} aria-hidden />
-              新增数据源
+              <RefreshCw size={13} className={loading ? "animate-spin" : ""} aria-hidden />
+              刷新
             </button>
-          ) : null}
-        </div>
-      </div>
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => setWizardOpen(true)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-slate-800"
+              >
+                <Plus size={14} aria-hidden />
+                新增数据源
+              </button>
+            ) : null}
+          </>
+        }
+      />
 
-      {!isAdmin ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-700">
-          当前角色为 {role}，新增、测试、上传、删除仅 admin 可用；你仍可查看源列表与元数据。
-        </div>
-      ) : null}
-
-      {loading ? <LoadingState text="正在读取数据源…" /> : null}
+      {loading && sourceList.length === 0 ? <LoadingState text="正在读取数据源…" /> : null}
       {sourceError ? <ErrorAlert message={sourceError} onRetry={loadSources} /> : null}
       {actionError ? <ErrorAlert message={actionError} /> : null}
       {syncError ? (
@@ -226,17 +256,15 @@ export default function SourcesPage() {
       {builtin ? (
         <SectionCard
           title={builtin.name}
-          description="内置演示库；数据库路径与后端启动目录无关，由后端统一解析"
+          description="内置核心业务库，支撑全站 KPI、本体生成、问数与财务报告"
+          badge={<KindBadge kind={builtin.kind} />}
           actions={
             <>
-              <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-500">
-                由播种维护
-              </span>
               <button
                 type="button"
                 onClick={() => void handleTest(builtin)}
                 disabled={!isAdmin || testLoadingId === builtin.id}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 title={!isAdmin ? "仅 admin 可测试连接" : undefined}
               >
                 {testLoadingId === builtin.id ? (
@@ -249,52 +277,44 @@ export default function SourcesPage() {
               <button
                 type="button"
                 onClick={() => setMetadataSource(builtin)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 <Settings2 size={13} aria-hidden />
-                元数据
+                浏览元数据
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmOpen(true)}
                 disabled={!isAdmin}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 title={!isAdmin ? "仅 admin 可重新播种" : undefined}
               >
-                <Database size={13} aria-hidden />
+                <HardDrive size={13} aria-hidden />
                 重新播种
               </button>
             </>
           }
         >
-          <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <dt className="text-xs text-slate-500">类型</dt>
-              <dd className="mt-1"><KindBadge kind={builtin.kind} /></dd>
+          <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+              <dt className="text-slate-500">运行状态</dt>
+              <dd className="mt-1.5"><StatusBadge status={builtin.status} /></dd>
             </div>
-            <div>
-              <dt className="text-xs text-slate-500">状态</dt>
-              <dd className="mt-1"><StatusBadge status={builtin.status} /></dd>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+              <dt className="text-slate-500">业务表数量</dt>
+              <dd className="mt-1.5 tabular-nums text-base font-bold text-slate-900">{builtin.table_count}</dd>
             </div>
-            <div>
-              <dt className="text-xs text-slate-500">业务表数量</dt>
-              <dd className="mt-1 font-medium text-slate-900">{builtin.table_count}</dd>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+              <dt className="text-slate-500">文件体积</dt>
+              <dd className="mt-1.5 tabular-nums text-base font-bold text-slate-900">{formatBytes(builtin.size_bytes)}</dd>
             </div>
-            <div>
-              <dt className="text-xs text-slate-500">文件大小</dt>
-              <dd className="mt-1 font-medium text-slate-900">{formatBytes(builtin.size_bytes)}</dd>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+              <dt className="text-slate-500">最近播种时间</dt>
+              <dd className="mt-1.5 font-medium text-slate-900">{formatDate(builtin.last_seeded_at)}</dd>
             </div>
-            <div className="sm:col-span-2">
-              <dt className="text-xs text-slate-500">数据库路径</dt>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3 sm:col-span-4">
+              <dt className="text-slate-500">数据库物理路径</dt>
               <dd className="mt-1 break-all font-mono text-xs text-slate-700">{builtin.path}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate-500">最近播种</dt>
-              <dd className="mt-1 font-medium text-slate-900">{formatDate(builtin.last_seeded_at)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate-500">最近同步</dt>
-              <dd className="mt-1 font-medium text-slate-900">由播种维护</dd>
             </div>
           </dl>
           {renderTestResult(builtin)}
@@ -302,158 +322,156 @@ export default function SourcesPage() {
       ) : null}
 
       {registered.length > 0 ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {registered.map((source) => (
-            <SectionCard
-              key={source.id}
-              title={source.name}
-              description={source.original_filename ?? undefined}
-              actions={
-                <>
-                  {isAdmin ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleSyncSource(source)}
-                      disabled={syncingId === source.id || syncById[source.id]?.sync_status === "running"}
-                      title={
-                        syncById[source.id]?.sync_status === "running"
-                          ? "该源已有运行中的同步任务"
-                          : "触发单源同步"
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <RefreshCw
-                        size={13}
-                        className={
-                          syncingId === source.id || syncById[source.id]?.sync_status === "running"
-                            ? "animate-spin"
-                            : ""
+        <div className="space-y-3">
+          <h2 className="text-sm font-semibold text-slate-800">
+            已接入外部数据源（{registered.length}）
+          </h2>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {registered.map((source) => (
+              <SectionCard
+                key={source.id}
+                title={source.name}
+                description={source.original_filename ?? undefined}
+                badge={<KindBadge kind={source.kind} />}
+                actions={
+                  <>
+                    {isAdmin ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleSyncSource(source)}
+                        disabled={syncingId === source.id || syncById[source.id]?.sync_status === "running"}
+                        title={
+                          syncById[source.id]?.sync_status === "running"
+                            ? "该源已有运行中的同步任务"
+                            : "触发单源同步"
                         }
-                        aria-hidden
-                      />
-                      {syncingId === source.id ? "提交中" : "同步"}
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => void handleTest(source)}
-                    disabled={!isAdmin || testLoadingId === source.id}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                    title={!isAdmin ? "仅 admin 可测试连接" : undefined}
-                  >
-                    {testLoadingId === source.id ? (
-                      <RefreshCw size={13} className="animate-spin" aria-hidden />
-                    ) : (
-                      <Play size={13} aria-hidden />
-                    )}
-                    测试
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMetadataSource(source)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    <Settings2 size={13} aria-hidden />
-                    元数据
-                  </button>
-                  {isAdmin && FILE_KINDS.has(source.kind) ? (
-                    <label
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                      title="替换文件源文件"
-                    >
-                      <Upload size={13} aria-hidden />
-                      替换文件
-                      <input
-                        type="file"
-                        className="hidden"
-                        onChange={(event) => {
-                          void handleReplace(source, event.target.files?.[0] ?? null);
-                          event.target.value = "";
-                        }}
-                      />
-                    </label>
-                  ) : null}
-                  {isAdmin ? (
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          size={12}
+                          className={
+                            syncingId === source.id || syncById[source.id]?.sync_status === "running"
+                              ? "animate-spin"
+                              : ""
+                          }
+                          aria-hidden
+                        />
+                        {syncingId === source.id ? "提交中" : "同步"}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
-                      onClick={() => {
-                        setDeleteError(null);
-                        setDeleteTarget(source);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                      onClick={() => void handleTest(source)}
+                      disabled={!isAdmin || testLoadingId === source.id}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      title={!isAdmin ? "仅 admin 可测试连接" : undefined}
                     >
-                      <Trash2 size={13} aria-hidden />
-                      删除
+                      {testLoadingId === source.id ? (
+                        <RefreshCw size={12} className="animate-spin" aria-hidden />
+                      ) : (
+                        <Play size={12} aria-hidden />
+                      )}
+                      测试
                     </button>
-                  ) : null}
-                </>
-              }
-            >
-              <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                <div>
-                  <dt className="text-xs text-slate-500">类型</dt>
-                  <dd className="mt-1"><KindBadge kind={source.kind} /></dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">状态</dt>
-                  <dd className="mt-1"><StatusBadge status={source.status} /></dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">表数量</dt>
-                  <dd className="mt-1 font-medium text-slate-900">{source.table_count}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">
-                    {FILE_KINDS.has(source.kind) ? "文件大小" : "连接主机"}
-                  </dt>
-                  <dd className="mt-1 break-all font-medium text-slate-900">
-                    {FILE_KINDS.has(source.kind)
-                      ? formatBytes(source.size_bytes)
-                      : `${String(source.config?.host ?? "—")} / ${String(source.config?.database ?? "—")}`}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">最近测试</dt>
-                  <dd className="mt-1 font-medium text-slate-900">{formatDate(source.last_tested_at)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">元数据更新时间</dt>
-                  <dd className="mt-1 font-medium text-slate-900">{formatDate(source.metadata_updated_at)}</dd>
-                </div>
-                <div className="sm:col-span-2">
-                  <dt className="text-xs text-slate-500">最近同步</dt>
-                  <dd className="mt-1 flex flex-wrap items-center gap-2">
-                    {syncById[source.id] ? (
-                      <>
-                        <StatusBadge
-                          status={syncById[source.id].sync_status}
-                          label={syncById[source.id].sync_status === "never" ? "未同步" : undefined}
+                    <button
+                      type="button"
+                      onClick={() => setMetadataSource(source)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Settings2 size={12} aria-hidden />
+                      元数据
+                    </button>
+                    {isAdmin && FILE_KINDS.has(source.kind) ? (
+                      <label
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        title="替换文件源文件"
+                      >
+                        <Upload size={12} aria-hidden />
+                        替换
+                        <input
+                          type="file"
+                          className="hidden"
+                          onChange={(event) => {
+                            void handleReplace(source, event.target.files?.[0] ?? null);
+                            event.target.value = "";
+                          }}
                         />
-                        <Link
-                          href={`/governance?tab=sync&source=${encodeURIComponent(source.id)}`}
-                          title={syncById[source.id].last_run_at ?? "查看同步监控"}
-                          className="text-[11px] text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline"
-                        >
-                          {formatRelativeTime(syncById[source.id].last_run_at)}
-                        </Link>
-                        <span className="text-[11px] text-slate-400">
-                          {syncById[source.id].tables_total} 张表 / {syncById[source.id].rows_total} 行
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-slate-500">—</span>
-                    )}
-                  </dd>
-                </div>
-              </dl>
-              {source.last_error ? (
-                <p className="mt-3 break-words rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">
-                  {source.last_error}
-                </p>
-              ) : null}
-              {renderTestResult(source)}
-            </SectionCard>
-          ))}
+                      </label>
+                    ) : null}
+                    {isAdmin ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleteTarget(source);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 size={12} aria-hidden />
+                        删除
+                      </button>
+                    ) : null}
+                  </>
+                }
+              >
+                <dl className="grid gap-3 text-xs sm:grid-cols-2">
+                  <div>
+                    <dt className="text-slate-500">连接状态</dt>
+                    <dd className="mt-1"><StatusBadge status={source.status} /></dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">表数量</dt>
+                    <dd className="mt-1 tabular-nums font-semibold text-slate-900">{source.table_count}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">
+                      {FILE_KINDS.has(source.kind) ? "文件大小" : "连接主机 / 库"}
+                    </dt>
+                    <dd className="mt-1 break-all font-medium text-slate-900">
+                      {FILE_KINDS.has(source.kind)
+                        ? formatBytes(source.size_bytes)
+                        : `${String(source.config?.host ?? "—")} / ${String(source.config?.database ?? "—")}`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">最近测试</dt>
+                    <dd className="mt-1 font-medium text-slate-900">{formatDate(source.last_tested_at)}</dd>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <dt className="text-slate-500">最近同步</dt>
+                    <dd className="mt-1 flex flex-wrap items-center gap-2">
+                      {syncById[source.id] ? (
+                        <>
+                          <StatusBadge
+                            status={syncById[source.id].sync_status}
+                            label={syncById[source.id].sync_status === "never" ? "未同步" : undefined}
+                          />
+                          <Link
+                            href={`/governance?tab=sync&source=${encodeURIComponent(source.id)}`}
+                            title={syncById[source.id].last_run_at ?? "查看同步监控"}
+                            className="text-[11px] font-medium text-blue-600 underline-offset-2 hover:underline"
+                          >
+                            {formatRelativeTime(syncById[source.id].last_run_at)}
+                          </Link>
+                          <span className="tabular-nums text-[11px] text-slate-400">
+                            {syncById[source.id].tables_total} 张表 / {syncById[source.id].rows_total} 行
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-slate-500">—</span>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+                {source.last_error ? (
+                  <p className="mt-3 break-words rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">
+                    {source.last_error}
+                  </p>
+                ) : null}
+                {renderTestResult(source)}
+              </SectionCard>
+            ))}
+          </div>
         </div>
       ) : null}
 
@@ -462,7 +480,7 @@ export default function SourcesPage() {
           title="尚未接入外部数据源"
           description={
             isAdmin
-              ? "点击右上角“新增数据源”，可连接 PostgreSQL/MySQL 或上传 CSV/Excel/SQLite。"
+              ? "点击右上角“新增数据源”，可连接 PostgreSQL / MySQL 或上传 CSV / Excel / SQLite。"
               : "当前仅有内置 SQLite 业务库；新增数据源仅 admin 可操作。"
           }
         />
@@ -473,13 +491,8 @@ export default function SourcesPage() {
         <SectionCard
           title="播种结果"
           description={`耗时 ${seedResult.duration_ms} ms · 共 ${seedResult.tables.length} 张表`}
+          badge={<StatusBadge status={seedResult.reconciliation?.passed ? "passed" : "failed"} />}
         >
-          <div className="mb-4">
-            <StatusBadge status={seedResult.reconciliation?.passed ? "passed" : "failed"} />
-            <span className="ml-2 text-xs text-slate-500">
-              勾稽校验 {seedResult.reconciliation?.passed ? "通过" : "未通过"}
-            </span>
-          </div>
           <DataTable
             columns={[
               { key: "table", label: "表名" },
