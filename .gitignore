@@ -38,3 +38,7 @@ data/.source_key
 
 # logs
 *.log
+
+
+# codegraph
+.codegraph/
